@@ -452,6 +452,74 @@ sebagai base, bukan `main`.
 - `robot_state_node` belum menampilkan status ultrasonik (bisa
   menyusul bila diperlukan di GUI).
 
+## 9. Penataan ulang pin untuk PCB (2026-12-09)
+
+Bagian ini **menggantikan alokasi pin** pada §2 A4, §5.1, §5.8, dan
+§8.2. Pin kini dialokasikan sebagai blok BCM berurutan per fungsi agar
+layout PCB tidak melompat-lompat. Pengecualian hanya pin khusus Raspi:
+I2C GPIO 2/3 dan UART GPIO 14/15. GPIO 0/1 tetap tidak dipakai
+(ID EEPROM HAT).
+
+| Blok | GPIO (BCM) | Alokasi |
+|---|---|---|
+| I2C | 2, 3 | SDA, SCL |
+| Relay | 4–13 | 10 relay |
+| UART | 14, 15 | TX, RX (dicadangkan) |
+| Ultrasonik | 16–19 | JSN-SR04T depan & belakang |
+| Cadangan Fase 2 | 20–23 | Encoder 20/21, limit switch 22/23 |
+| Spare | 24–27 | Belum dipakai |
+
+### 9.1 Relay: GPIO 4–13
+
+Fungsi diurutkan mengikuti posisi pin fisik header Raspi:
+
+| Relay | Fungsi | GPIO lama | GPIO baru | Pin fisik |
+|---|---|---:|---:|---:|
+| 1 | Brush | 5 | **4** | 7 |
+| 2 | Drive forward | 6 | **10** | 19 |
+| 3 | Drive retreat | 13 | **9** | 21 |
+| 4 | Steering left | 19 | **11** | 23 |
+| 5 | Steering right | 26 | **8** | 24 |
+| 6 | Light | 16 | **7** | 26 |
+| 7 | Thruster 1 | 12 | **5** | 29 |
+| 8 | Thruster 2 | 23 | **6** | 31 |
+| 9 | Thruster 3 | 24 | **12** | 32 |
+| 10 | Thruster 4 | 25 | **13** | 33 |
+
+Default `PIN_BAWAAN` di `relay_operator_node.py` berubah menjadi
+`(4, 10, 9, 11, 8, 7, 5, 6, 12, 13)`. Blok ini memakai GPIO 7–11 yang
+juga bisa berfungsi SPI; SPI tidak digunakan di robot ini. PCB wajib
+memberi **pull-down 10 kΩ** pada tiap input relay, terutama GPIO 4–8
+yang ber-pull-up saat boot, agar relay active-high tidak menyala
+sesaat sebelum node berjalan.
+
+### 9.2 Ultrasonik: GPIO 16–19
+
+| Sensor | Trig lama → baru | Echo lama → baru | Pin fisik Trig/Echo |
+|---|---|---|---|
+| Depan | 17 → **17** | 27 → **18** | 11 / 12 |
+| Belakang | 20 → **19** | 21 → **16** | 35 / 36 |
+
+Default parameter `ultrasonic_node` berubah menjadi
+`front_trig_pin=17`, `front_echo_pin=18`, `back_trig_pin=19`, dan
+`back_echo_pin=16`. Pasangan Trig/Echo kini bersebelahan pada header.
+
+### 9.3 Cadangan Fase 2 dan spare
+
+| Fungsi cadangan | GPIO (BCM) | Pin fisik |
+|---|---:|---:|
+| Encoder A | 20 | 38 |
+| Encoder B | 21 | 40 |
+| Limit switch depan | 22 | 15 |
+| Limit switch belakang | 23 | 16 |
+| Spare | 24 | 18 |
+| Spare | 25 | 22 |
+| Spare | 26 | 37 |
+| Spare | 27 | 13 |
+
+Pin cadangan ini baru alokasi PCB; node limit switch dan encoder
+belum dibuat.
+
 ## Terkait
 
 - [[project_review_201026]]

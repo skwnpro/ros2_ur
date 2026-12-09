@@ -31,6 +31,10 @@ PENTING — pemasangan:
 
 PEMBACAAN: mode Trig/Echo GPIO (bukan UART). Kedua sensor dibaca
 berurutan (bukan bersamaan) agar tidak saling mengganggu (crosstalk).
+
+PETA PIN PCB (blok berurutan GPIO 16-19):
+  Depan    Trig GPIO 17 (pin fisik 11), Echo GPIO 18 (pin fisik 12)
+  Belakang Trig GPIO 19 (pin fisik 35), Echo GPIO 16 (pin fisik 36)
 """
 
 import time
@@ -59,11 +63,11 @@ class UltrasonicNode(Node):
     def __init__(self):
         super().__init__('ultrasonic_node')
 
-        # --- Parameter (pin BCM; hindari pin relay, I2C, dan UART) ---
+        # --- Parameter (blok PCB berurutan GPIO 16-19) ---
         self.declare_parameter('front_trig_pin', 17)
-        self.declare_parameter('front_echo_pin', 27)
-        self.declare_parameter('back_trig_pin', 20)
-        self.declare_parameter('back_echo_pin', 21)
+        self.declare_parameter('front_echo_pin', 18)
+        self.declare_parameter('back_trig_pin', 19)
+        self.declare_parameter('back_echo_pin', 16)
         self.declare_parameter('sound_speed_m_s', 1480.0)
         self.declare_parameter('publish_rate_hz', 5.0)
         self.declare_parameter('min_range_m', 0.2)

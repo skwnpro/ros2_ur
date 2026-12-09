@@ -58,19 +58,44 @@ ros2 launch brushkart_ur_bringup ur.launch.py \
   usb2_path:=/dev/v4l/by-id/<id-kamera-2>
 ```
 
-## Peta relay → GPIO (BCM)
+## Pinout PCB (GPIO BCM berurutan per blok)
 
-Sumber kebenaran ada di `relay_operator_node.py` (parameter `pin_*`):
+Alokasi pin dibuat per blok agar layout PCB tidak melompat-lompat.
+Pengecualian hanya pin khusus Raspi: I2C GPIO 2/3 dan UART GPIO 14/15.
 
-| Relay | Fungsi | GPIO |
+| Blok | GPIO (BCM) | Fungsi |
 |---|---|---|
-| 1 | Brush | 5 |
-| 2 | Drive forward | 6 |
-| 3 | Drive retreat | 13 |
-| 4 | Steering left | 19 |
-| 5 | Steering right | 26 |
-| 6 | Light (belum dipakai) | 16 |
-| 7–10 | Thruster DC 1–4 | 12, 23, 24, 25 |
+| I2C | 2, 3 | SDA, SCL (BNO055 + MS5803) |
+| Relay | 4–13 | 10 relay (rincian di bawah) |
+| UART | 14, 15 | TX, RX (dicadangkan) |
+| Ultrasonik | 16–19 | JSN-SR04T depan & belakang |
+| Cadangan Fase 2 | 20–23 | Encoder GPIO 20/21, limit switch GPIO 22/23 |
+| Spare | 24–27 | Belum dipakai |
+| Jangan dipakai | 0, 1 | ID EEPROM HAT |
+
+### Peta relay → GPIO
+
+Sumber kebenaran ada di `relay_operator_node.py` (parameter `pin_*`).
+Fungsi diurutkan mengikuti posisi pin fisik header:
+
+| Relay | Fungsi | GPIO (BCM) | Pin fisik |
+|---|---|---:|---:|
+| 1 | Brush | 4 | 7 |
+| 2 | Drive forward | 10 | 19 |
+| 3 | Drive retreat | 9 | 21 |
+| 4 | Steering left | 11 | 23 |
+| 5 | Steering right | 8 | 24 |
+| 6 | Light (belum dipakai) | 7 | 26 |
+| 7 | Thruster DC 1 | 5 | 29 |
+| 8 | Thruster DC 2 | 6 | 31 |
+| 9 | Thruster DC 3 | 12 | 32 |
+| 10 | Thruster DC 4 | 13 | 33 |
+
+Beri **pull-down 10 kΩ** pada tiap input relay di PCB, terutama
+GPIO 4–8 yang ber-pull-up saat boot, agar relay active-high tidak
+menyala sesaat sebelum `relay_operator_node` berjalan. Blok relay ini
+memakai pin yang juga bisa berfungsi SPI (GPIO 7–11); SPI tidak dipakai
+di robot ini.
 
 Pengaman di sisi robot: **watchdog** di `relay_operator_node`
 mematikan semua relay bila `/relay_operator` berhenti datang
@@ -93,10 +118,10 @@ sensor depan/belakang menghadap arah gerak; selama ada lambung di
 depan, jarak terbaca kecil — begitu pantulan hilang, robot tahu dia
 sudah di ujung.
 
-| Sensor | Trig (BCM) | Echo (BCM) | Topic |
+| Sensor | Trig GPIO (pin fisik) | Echo GPIO (pin fisik) | Topic |
 |---|---|---|---|
-| Depan | 17 | 27 | `/range_front` (`sensor_msgs/Range`) |
-| Belakang | 20 | 21 | `/range_back` (`sensor_msgs/Range`) |
+| Depan | 17 (11) | 18 (12) | `/range_front` (`sensor_msgs/Range`) |
+| Belakang | 19 (35) | 16 (36) | `/range_back` (`sensor_msgs/Range`) |
 
 Aturan yang dipegang `ultrasonic_node`:
 - **Kecepatan suara 1480 m/s (air)**, bukan 343 m/s (udara) — parameter

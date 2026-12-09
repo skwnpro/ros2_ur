@@ -20,19 +20,25 @@ Pengaman yang hidup di node ini (lapis terakhir sebelum hardware):
      seketika, mengalahkan semua field lain.
   4. Semua relay mati saat node start dan saat node dimatikan.
 
-PETA RELAY -> GPIO (BCM) — satu-satunya tempat peta ini ditulis:
-  relay1_brush     -> GPIO 5
-  relay2_forward   -> GPIO 6
-  relay3_retreat   -> GPIO 13
-  relay4_left      -> GPIO 19
-  relay5_right     -> GPIO 26
-  relay6_light     -> GPIO 16
-  relay7_thruster1 -> GPIO 12
-  relay8_thruster2 -> GPIO 23
-  relay9_thruster3 -> GPIO 24
-  relay10_thruster4-> GPIO 25
+PETA RELAY -> GPIO (BCM) — satu-satunya tempat peta ini ditulis.
+Relay memakai satu blok berurutan GPIO 4-13 agar layout PCB rapi;
+urutan fungsi di bawah mengikuti posisi pin fisik header Raspi:
+  relay1_brush      -> GPIO 4  (pin fisik 7)
+  relay2_forward    -> GPIO 10 (pin fisik 19)
+  relay3_retreat    -> GPIO 9  (pin fisik 21)
+  relay4_left       -> GPIO 11 (pin fisik 23)
+  relay5_right      -> GPIO 8  (pin fisik 24)
+  relay6_light      -> GPIO 7  (pin fisik 26)
+  relay7_thruster1  -> GPIO 5  (pin fisik 29)
+  relay8_thruster2  -> GPIO 6  (pin fisik 31)
+  relay9_thruster3  -> GPIO 12 (pin fisik 32)
+  relay10_thruster4 -> GPIO 13 (pin fisik 33)
 Semua nomor pin bisa diubah lewat parameter `pin_*` (mis. untuk robot
 simulasi) tanpa mengubah kode.
+
+CATATAN PCB: beri pull-down 10 kOhm pada tiap input relay (terutama
+GPIO 4-8 yang ber-pull-up saat boot) agar relay active-high tidak
+menyala sesaat sebelum node ini berjalan.
 """
 
 import time
@@ -60,7 +66,9 @@ FIELD_RELAY = (
 )
 
 # Pin BCM bawaan untuk tiap field di atas (urutan yang sama).
-PIN_BAWAAN = (5, 6, 13, 19, 26, 16, 12, 23, 24, 25)
+# Blok relay berurutan GPIO 4-13; fungsi diurutkan mengikuti
+# posisi pin fisik header agar routing PCB tidak melompat-lompat.
+PIN_BAWAAN = (4, 10, 9, 11, 8, 7, 5, 6, 12, 13)
 
 # Pasangan field yang tidak boleh menyala bersamaan (nama pendek
 # hanya untuk pesan log).
