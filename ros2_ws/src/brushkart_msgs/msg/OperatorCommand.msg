@@ -20,15 +20,16 @@ bool brush_enable
 # selama true, semua output wajib mati.
 bool estop
 
-# Thruster DC brushed x4 — satu arah, digital (on/off).
-# Peta stick kanan -> thruster ada di joystick_interface_node.
-# thruster_assist (SF, pushbutton momentary) adalah tombol pengaman:
-# thruster hanya boleh menyala selama tombol ini ditahan.
+# Thruster ESC x4 — throttle analog satu arah, 0.0 = berhenti,
+# 1.0 = throttle penuh. Peta stick kanan -> thruster ada di
+# joystick_interface_node. thruster_assist (SF, pushbutton momentary)
+# adalah tombol pengaman: ESC hanya boleh berputar selama tombol
+# ini ditahan.
 bool thruster_assist
-bool thruster_1
-bool thruster_2
-bool thruster_3
-bool thruster_4
+float32 thruster_1
+float32 thruster_2
+float32 thruster_3
+float32 thruster_4
 
 # Mode operasi — SB, switch 3 posisi.
 uint8 MODE_OFF=0

@@ -30,6 +30,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/SensorData.msg"
   "msg/NetworkStatus.msg"
   "msg/RelayOperator.msg"
+  "msg/ThrusterCommand.msg"
 
   DEPENDENCIES
   std_msgs

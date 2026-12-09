@@ -520,6 +520,98 @@ Default parameter `ultrasonic_node` berubah menjadi
 Pin cadangan ini baru alokasi PCB; node limit switch dan encoder
 belum dibuat.
 
+## 10. Thruster diganti ESC PWM (2026-12-09)
+
+Bagian ini **menggantikan alokasi relay/thruster** pada §2, §5, dan
+§9. Thruster kini memakai ESC, jadi empat output thruster bukan lagi
+relay digital, melainkan sinyal servo PWM. Ini perubahan message
+yang breaking: GS dan robot wajib rebuild bersama.
+
+### 10.1 Pinout PCB final
+
+| Blok | GPIO (BCM) | Alokasi |
+|---|---|---|
+| I2C | 2, 3 | SDA, SCL |
+| Relay | 4–9 | 6 relay hidrolik |
+| ESC thruster | 10–13 | 4 sinyal PWM ESC |
+| UART | 14, 15 | TX, RX (dicadangkan) |
+| Ultrasonik | 16–19 | JSN-SR04T depan & belakang |
+| Cadangan Fase 2 | 20–23 | Encoder 20/21, limit switch 22/23 |
+| Spare | 24–27 | Belum dipakai |
+
+| Fungsi | GPIO | Pin fisik |
+|---|---:|---:|
+| Relay brush | 4 | 7 |
+| Relay drive forward | 9 | 21 |
+| Relay drive retreat | 8 | 24 |
+| Relay steering left | 7 | 26 |
+| Relay steering right | 5 | 29 |
+| Relay light | 6 | 31 |
+| ESC thruster 1 | 10 | 19 |
+| ESC thruster 2 | 11 | 23 |
+| ESC thruster 3 | 12 | 32 |
+| ESC thruster 4 | 13 | 33 |
+
+GPIO 12/13 adalah hardware PWM0/PWM1. GPIO 10/11 bukan hardware
+PWM, tetapi pigpio menghasilkan pulsa servo independen di semua
+GPIO memakai DMA. Raspberry Pi hanya punya dua channel hardware
+PWM, jadi pigpio dipakai untuk keempat ESC agar throttle-nya tetap
+independen.
+
+### 10.2 Message
+
+| File | Perubahan |
+|---|---|
+| `OperatorCommand.msg` | `bool thruster_1..4` → `float32 thruster_1..4`, throttle `0.0..1.0` |
+| `RelayOperator.msg` | Field relay thruster dihapus; khusus 6 relay hidrolik |
+| `ThrusterCommand.msg` | **Baru**: header, throttle 4 ESC, `estop` |
+| `brushkart_msgs/CMakeLists.txt` | Mendaftarkan `ThrusterCommand.msg` |
+
+### 10.3 `relay_operator_node.py`
+
+| Variabel | Nilai baru |
+|---|---|
+| `FIELD_RELAY` | Hanya `relay1_brush` … `relay6_light` |
+| `PIN_BAWAAN` | `(4, 9, 8, 7, 5, 6)` mengikuti urutan field relay |
+
+Watchdog, interlock, dan e-stop relay tidak berubah.
+
+### 10.4 `esc_operator_node.py` — NODE BARU
+
+| Fungsi | Tugasnya |
+|---|---|
+| `__init__` | Baca parameter, hubungkan pigpio, siapkan 4 output, kirim pulsa minimum |
+| `_pulse_dari_throttle(throttle)` | Clamp throttle lalu ubah ke lebar pulsa mikrodetik |
+| `esc_write(field, throttle)` | Tulis pulsa servo PWM ke GPIO ESC terkait |
+| `all_stop()` | Kembalikan semua ESC ke throttle nol |
+| `thruster_callback(msg)` | Terapkan throttle; e-stop mengabaikan semua nilai throttle |
+| `watchdog_check()` | Hentikan ESC bila heartbeat `/thruster_command` berhenti |
+| `destroy_node()` | Hentikan ESC, matikan sinyal PWM, tutup pigpio |
+
+| Parameter | Nilai bawaan | Fungsi |
+|---|---:|---|
+| `pin_thruster_1..4` | 10, 11, 12, 13 | GPIO sinyal ESC |
+| `pulse_min_us` | 1000 | Pulsa throttle berhenti / arming ESC satu arah |
+| `pulse_max_us` | 2000 | Pulsa throttle penuh |
+| `watchdog_timeout_s` | 0.5 | Batas diam heartbeat sebelum ESC dihentikan |
+
+Asumsi yang harus divalidasi terhadap ESC fisik: ESC satu arah
+dengan rentang pulsa standar 1000–2000 µs dan menerima sinyal
+logika 3,3 V. Bila ESC bidirectional atau rentangnya berbeda,
+ubah parameter pulsa dan semantik throttle sebelum uji di air.
+
+### 10.5 Pendaftaran node dan dokumentasi
+
+| File | Perubahan |
+|---|---|
+| `brushkart_operator/setup.py` | Console script `esc_operator_node` |
+| `brushkart_ur_bringup/launch/ur.launch.py` | Menyalakan `esc_operator_node` |
+| `README.md` | Instalasi pigpio/pigpiod, pinout relay + ESC, catatan sinyal/ground/pull-down |
+
+Prasyarat robot: paket `pigpio` dan `python3-pigpio` terinstal,
+lalu daemon diaktifkan dengan
+`sudo systemctl enable --now pigpiod`.
+
 ## Terkait
 
 - [[project_review_201026]]
