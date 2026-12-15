@@ -9,7 +9,7 @@ station, mini PC). Dokumentasi project lengkap ada di vault Obsidian
 
 | Package | Isi |
 |---|---|
-| `brushkart_sensor` | `sensor_node`, `ultrasonic_node` + driver BNO055 & MS5803 |
+| `brushkart_sensor` | `sensor_node`, `ultrasonic_node` + driver BNO055 & MS5837-30BA |
 | `brushkart_operator` | `relay_operator_node` (relay hidrolik) + `esc_operator_node` (PWM ESC) |
 | `brushkart_camera` | `camera_node` — IMX290 (CSI) & kamera USB, multi-instance |
 | `brushkart_network` | `network_monitor_node` — kesehatan tether |
@@ -66,7 +66,7 @@ Pengecualian hanya pin khusus Raspi: I2C GPIO 2/3 dan UART GPIO 14/15.
 
 | Blok | GPIO (BCM) | Fungsi |
 |---|---|---|
-| I2C | 2, 3 | SDA, SCL (BNO055 + MS5803) |
+| I2C | 2, 3 | SDA, SCL (BNO055 + MS5837-30BA) |
 | Relay | 4–9 | 6 relay hidrolik (rincian di bawah) |
 | ESC thruster | 10–13 | 4 sinyal PWM ESC (rincian di bawah) |
 | UART | 14, 15 | TX, RX (dicadangkan) |
@@ -121,12 +121,14 @@ forward+retreat dan left+right.
 
 ## Catatan sensor tekanan
 
-Sensor terpasang saat ini **MS5803-01BA (0–1 bar absolut)** — jenuh
-di sekitar permukaan air, sehingga `depth_m` **tidak valid** di bawah
-air sampai sensor diganti varian yang sesuai (mis. MS5837-30BA).
-Tekanan permukaan dikalibrasi otomatis oleh `sensor_node` dari
-20 sampel pertama setelah start (robot harus sedang di permukaan),
-atau diisi lewat parameter `surface_pressure_mbar`.
+Sensor terpasang adalah **MS5837-30BA (0–30 bar absolut)** di alamat
+I2C `0x76`. Driver `ms5837_driver.py` membaca PROM, memvalidasi
+CRC-4, lalu memakai kompensasi orde pertama dan kedua khusus
+varian 30BA. Tekanan permukaan dikalibrasi otomatis oleh
+`sensor_node` dari 20 sampel pertama setelah start (robot harus
+sedang di permukaan), atau diisi lewat parameter
+`surface_pressure_mbar`. Kedalaman memakai densitas air laut
+1029 kg/m3 secara bawaan.
 
 ## Sensor ultrasonik JSN-SR04T (depan & belakang)
 

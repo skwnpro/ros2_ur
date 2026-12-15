@@ -3,7 +3,7 @@
 
 Membaca dua sensor I2C pada bus yang sama:
   * BNO055  (IMU: roll/pitch/yaw, accel, gyro)   — brushkart_sensor.bno055_driver
-  * MS5803  (tekanan & suhu -> kedalaman)        — brushkart_sensor.ms5803_driver
+  * MS5837-30BA (tekanan & suhu -> kedalaman) — brushkart_sensor.ms5837_driver
 
 dan menerbitkan hasilnya sebagai /sensor_data (brushkart_msgs/SensorData)
 pada 10 Hz.
@@ -21,10 +21,9 @@ CATATAN KEDALAMAN: depth_m dihitung dari selisih tekanan terukur
 terhadap tekanan permukaan. Tekanan permukaan dikalibrasi otomatis
 dari rata-rata 20 sampel pertama setelah start (robot diasumsikan
 sedang di permukaan saat itu), atau diisi manual lewat parameter
-`surface_pressure_mbar`. Sensor yang terpasang saat ini adalah
-MS5803-01BA (0..1 bar absolut) yang JENUH di sekitar permukaan air —
-pembacaan kedalaman di bawah air tidak valid sampai sensor diganti
-varian yang sesuai (mis. MS5837-30BA).
+`surface_pressure_mbar`. Sensor yang terpasang adalah
+MS5837-30BA (0..30 bar absolut), jadi range-nya cukup untuk
+kedalaman kerja Brush Kart.
 """
 
 import time
@@ -35,7 +34,7 @@ from rclpy.node import Node
 from brushkart_msgs.msg import SensorData
 
 from brushkart_sensor.bno055_driver import BNO055Driver
-from brushkart_sensor.ms5803_driver import MS5803Driver
+from brushkart_sensor.ms5837_driver import MS5837Driver
 
 
 JUMLAH_SAMPEL_KALIBRASI = 20
@@ -92,14 +91,14 @@ class SensorNode(Node):
                 and sekarang - self._terakhir_coba_pressure >= JEDA_COBA_LAGI_S:
             self._terakhir_coba_pressure = sekarang
             try:
-                self.pressure = MS5803Driver()
+                self.pressure = MS5837Driver()
                 if self.surface_param > 0.0:
                     self.pressure.surface_pressure_mbar = self.surface_param
                     self._kalibrasi_selesai = True
-                self.get_logger().info('MS5803 siap')
+                self.get_logger().info('MS5837-30BA siap')
             except Exception as e:
                 self.get_logger().warning(
-                    f'MS5803 belum siap: {e}',
+                    f'MS5837-30BA belum siap: {e}',
                     throttle_duration_sec=10.0)
 
     # ------------------------------------------------------------------
@@ -161,7 +160,7 @@ class SensorNode(Node):
             except Exception as e:
                 msg.pressure_ok = False
                 self.get_logger().warning(
-                    f'Gagal membaca MS5803: {e}',
+                    f'Gagal membaca MS5837-30BA: {e}',
                     throttle_duration_sec=5.0)
 
         self.publisher_.publish(msg)

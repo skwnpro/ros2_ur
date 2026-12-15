@@ -10,7 +10,7 @@ Dengan dua kamera USB tambahan:
         usb2_path:=/dev/v4l/by-id/<id-kamera-2>
 
 Node yang dinyalakan:
-  1. sensor_node           — BNO055 + MS5803 -> /sensor_data
+  1. sensor_node           — BNO055 + MS5837-30BA -> /sensor_data
   2. network_monitor_node  — kesehatan tether  -> /network_status
   3. relay_operator_node   — GPIO relay hidrolik
   4. esc_operator_node     — sinyal PWM 4 ESC thruster (pigpio)

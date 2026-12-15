@@ -612,6 +612,56 @@ Prasyarat robot: paket `pigpio` dan `python3-pigpio` terinstal,
 lalu daemon diaktifkan dengan
 `sudo systemctl enable --now pigpiod`.
 
+## 11. Driver pressure diganti MS5837-30BA (2026-12-15)
+
+Koreksi hardware dari user: sensor pressure yang terpasang adalah
+**MS5837-30BA (0..30 bar absolut)**, bukan MS5803-01BA seperti yang
+tertulis pada catatan dan kode sebelumnya. Alamat I2C tetap `0x76`,
+tetapi skala kompensasi tekanannya berbeda. Driver lama membagi
+hasil kompensasi dengan `32768` lalu `100`; untuk MS5837-30BA
+pembaginya `8192` lalu `10`, sehingga nilai pressure/depth lama
+kira-kira 40 kali terlalu kecil.
+
+### 11.1 `ms5837_driver.py` — FILE BARU, menggantikan `ms5803_driver.py`
+
+| Fungsi / variabel | Tugasnya |
+|---|---|
+| `MS5837Driver.ADDRESS = 0x76` | Alamat I2C MS5837-30BA |
+| `CMD_RESET = 0x1E` | Reset sensor setelah power-on |
+| `CMD_CONVERT_D1_OSR_4096 = 0x48` | Mulai konversi tekanan D1 |
+| `CMD_CONVERT_D2_OSR_4096 = 0x58` | Mulai konversi suhu D2 |
+| `CONVERSION_WAIT_S = 0.02` | Tunggu konversi; datasheet maksimum 10,05 ms untuk OSR 4096 |
+| `_read_prom()` | Baca W0..W6, validasi CRC, kembalikan koefisien C1..C6 |
+| `_crc4(prom)` | Hitung CRC-4 PROM sesuai datasheet |
+| `_read_adc(command)` | Jalankan konversi lalu baca ADC 24 bit |
+| `read_d1()` / `read_d2()` | Baca tekanan/suhu mentah |
+| `calculate(d1, d2, coefficients)` | Kompensasi orde pertama + kedua khusus 30BA; hasil mbar dan derajat C |
+| `get_data()` | Validasi hasil ADC/range, hitung kedalaman, kembalikan dict untuk `sensor_node` |
+| `surface_pressure_mbar` | Referensi tekanan permukaan; diisi kalibrasi/parameter `sensor_node` |
+| `fluid_density_kg_m3 = 1029.0` | Densitas air laut bawaan untuk konversi tekanan ke kedalaman |
+| `close()` | Tutup bus I2C |
+
+File lama `ms5803_driver.py` dihapus agar tidak ada dua driver
+dengan identitas sensor yang bertentangan.
+
+### 11.2 File yang disesuaikan
+
+| File | Perubahan |
+|---|---|
+| `brushkart_sensor/sensor_node.py` | Import dan instansiasi `MS5837Driver`; log serta dokumentasi menjadi MS5837-30BA |
+| `brushkart_ur_bringup/launch/ur.launch.py` | Komentar node sensor menjadi BNO055 + MS5837-30BA |
+| `README.md` | Nama driver, tabel I2C, dan catatan sensor tekanan diperbarui |
+
+### 11.3 Verifikasi dan batasnya
+
+Perhitungan `calculate()` diuji memakai contoh datasheet
+(C1..C6 = 34982, 36352, 20328, 22354, 26646, 26146;
+D1 = 4958179; D2 = 6815414) dan harus menghasilkan sekitar
+3999,8 mbar pada 19,81 C. Uji fisik tetap wajib: scan I2C harus
+menunjukkan `76`, tekanan di permukaan harus sekitar tekanan
+atmosfer setempat, lalu kedalaman dicek pada jarak air yang
+diketahui sebelum dipakai untuk semi-auto.
+
 ## Terkait
 
 - [[project_review_201026]]
