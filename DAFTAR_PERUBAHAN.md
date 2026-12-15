@@ -384,6 +384,284 @@ catatan kejenuhan MS5803-01BA.
    (heartbeat gateway 20 Hz + watchdog relay 1 detik).
 4. Periksa log GS: tidak ada lagi banjir log per pesan.
 
+---
+
+## 8. Ultrasonik JSN-SR04T (branch `bre/ultrasonic`, numpang di atas Fase-0)
+
+Dua sensor ultrasonik waterproof **JSN-SR04T-V3.3** — depan & belakang —
+untuk mendeteksi ujung kapal sebelum robot menabraknya (pelengkap
+limit switch yang hanya bekerja setelah kontak). Branch ini dibuat dari
+`bre/fase-0` (commit `f2903e8`) dan PR-nya menargetkan `bre/fase-0`
+sebagai base, bukan `main`.
+
+### 8.1 File baru
+
+| File | Isi |
+|---|---|
+| `ros2_ws/src/brushkart_sensor/brushkart_sensor/ultrasonic_node.py` | Node pembaca 2 sensor (lihat §8.2) |
+
+### 8.2 `ultrasonic_node.py` — FUNGSI & VARIABEL
+
+**Fungsi-fungsi:**
+
+| Fungsi | Tugasnya |
+|---|---|
+| `__init__` | Baca parameter, siapkan GPIO (Trig OUTPUT, Echo INPUT), buat publisher `/range_front` & `/range_back`, timer 5 Hz |
+| `_measure(trig_pin, echo_pin)` | Kirim pulsa Trig 10 µs, tunggu Echo naik/turun dengan batas waktu, hitung jarak = waktu × kecepatan suara / 2; kembalikan `None` bila tidak ada pantulan |
+| `_publish_range(pub, frame_id, jarak)` | Susun pesan `sensor_msgs/Range` (radiation_type ULTRASOUND, field_of_view estimasi 0,26 rad); jarak `None` → `range = -1.0` |
+| `publish_ranges()` | Siklus timer: ukur depan, jeda 20 ms (anti-crosstalk), ukur belakang, publish keduanya |
+| `destroy_node` | `GPIO.cleanup()` |
+
+**Aturan semantik yang dikunci di node ini:**
+
+- `range = -1.0` = **tidak ada pantulan = ujung kapal** — kondisi valid,
+  bukan fault. State machine semi-auto harus memperlakukannya sebagai
+  "ujung ketemu".
+- **Kecepatan suara air 1480 m/s** dipakai untuk menghitung jarak
+  (bukan 343 m/s udara — selisihnya ~4,3×).
+- Kedua sensor dibaca **berurutan**, bukan bersamaan.
+
+**Variabel/parameter baru:**
+
+| Nama | Nilai bawaan | Fungsi |
+|---|---|---|
+| `front_trig_pin` / `front_echo_pin` (parameter) | 17 / 27 | Pin BCM sensor depan |
+| `back_trig_pin` / `back_echo_pin` (parameter) | 20 / 21 | Pin BCM sensor belakang |
+| `sound_speed_m_s` (parameter) | 1480.0 | Kecepatan suara di air (m/s); air laut ~1500–1530 |
+| `publish_rate_hz` (parameter) | 5.0 | Laju publikasi `/range_front` & `/range_back` |
+| `min_range_m` / `max_range_m` (parameter) | 0.2 / 6.0 | Rentang valid sensor (meter) |
+| `ECHO_TIMEOUT_S` (konstanta) | 0.05 | Batas tunggu Echo sebelum dianggap no-echo |
+| `JEDA_ANTAR_SENSOR_S` (konstanta) | 0.02 | Jeda antar sensor, anti-crosstalk |
+| `FIELD_OF_VIEW_RAD` (konstanta) | 0.26 | Sudut beam JSN-SR04T (perkiraan, ~15°) |
+
+### 8.3 File yang diubah untuk mendaftarkan node
+
+| File | Perubahan |
+|---|---|
+| `brushkart_sensor/setup.py` | ➕ console script `ultrasonic_node = brushkart_sensor.ultrasonic_node:main` |
+| `brushkart_sensor/package.xml` | ➕ `<depend>sensor_msgs</depend>` (untuk `Range`) |
+| `brushkart_ur_bringup/launch/ur.launch.py` | ➕ Node `ultrasonic_node` (dinyalakan bersama stack UR) |
+| `README.md` | ➕ Bagian "Sensor ultrasonik JSN-SR04T" (tabel pin, topic, aturan) |
+
+### 8.4 Yang belum dikerjakan
+
+- State machine semi-auto **belum** membaca `/range_front` / `/range_back`
+  — topic sudah tersedia, logika deteksi ujung lane menyusul saat Fase 3.
+- Kalibrasi kecepatan suara air laut & tes jarak di air (ember/kolam
+  dulu) — wajib sebelum mengandalkan angka jaraknya di kapal.
+- `robot_state_node` belum menampilkan status ultrasonik (bisa
+  menyusul bila diperlukan di GUI).
+
+## 9. Penataan ulang pin untuk PCB (2026-12-09)
+
+Bagian ini **menggantikan alokasi pin** pada §2 A4, §5.1, §5.8, dan
+§8.2. Pin kini dialokasikan sebagai blok BCM berurutan per fungsi agar
+layout PCB tidak melompat-lompat. Pengecualian hanya pin khusus Raspi:
+I2C GPIO 2/3 dan UART GPIO 14/15. GPIO 0/1 tetap tidak dipakai
+(ID EEPROM HAT).
+
+| Blok | GPIO (BCM) | Alokasi |
+|---|---|---|
+| I2C | 2, 3 | SDA, SCL |
+| Relay | 4–13 | 10 relay |
+| UART | 14, 15 | TX, RX (dicadangkan) |
+| Ultrasonik | 16–19 | JSN-SR04T depan & belakang |
+| Cadangan Fase 2 | 20–23 | Encoder 20/21, limit switch 22/23 |
+| Spare | 24–27 | Belum dipakai |
+
+### 9.1 Relay: GPIO 4–13
+
+Fungsi diurutkan mengikuti posisi pin fisik header Raspi:
+
+| Relay | Fungsi | GPIO lama | GPIO baru | Pin fisik |
+|---|---|---:|---:|---:|
+| 1 | Brush | 5 | **4** | 7 |
+| 2 | Drive forward | 6 | **10** | 19 |
+| 3 | Drive retreat | 13 | **9** | 21 |
+| 4 | Steering left | 19 | **11** | 23 |
+| 5 | Steering right | 26 | **8** | 24 |
+| 6 | Light | 16 | **7** | 26 |
+| 7 | Thruster 1 | 12 | **5** | 29 |
+| 8 | Thruster 2 | 23 | **6** | 31 |
+| 9 | Thruster 3 | 24 | **12** | 32 |
+| 10 | Thruster 4 | 25 | **13** | 33 |
+
+Default `PIN_BAWAAN` di `relay_operator_node.py` berubah menjadi
+`(4, 10, 9, 11, 8, 7, 5, 6, 12, 13)`. Blok ini memakai GPIO 7–11 yang
+juga bisa berfungsi SPI; SPI tidak digunakan di robot ini. PCB wajib
+memberi **pull-down 10 kΩ** pada tiap input relay, terutama GPIO 4–8
+yang ber-pull-up saat boot, agar relay active-high tidak menyala
+sesaat sebelum node berjalan.
+
+### 9.2 Ultrasonik: GPIO 16–19
+
+| Sensor | Trig lama → baru | Echo lama → baru | Pin fisik Trig/Echo |
+|---|---|---|---|
+| Depan | 17 → **17** | 27 → **18** | 11 / 12 |
+| Belakang | 20 → **19** | 21 → **16** | 35 / 36 |
+
+Default parameter `ultrasonic_node` berubah menjadi
+`front_trig_pin=17`, `front_echo_pin=18`, `back_trig_pin=19`, dan
+`back_echo_pin=16`. Pasangan Trig/Echo kini bersebelahan pada header.
+
+### 9.3 Cadangan Fase 2 dan spare
+
+| Fungsi cadangan | GPIO (BCM) | Pin fisik |
+|---|---:|---:|
+| Encoder A | 20 | 38 |
+| Encoder B | 21 | 40 |
+| Limit switch depan | 22 | 15 |
+| Limit switch belakang | 23 | 16 |
+| Spare | 24 | 18 |
+| Spare | 25 | 22 |
+| Spare | 26 | 37 |
+| Spare | 27 | 13 |
+
+Pin cadangan ini baru alokasi PCB; node limit switch dan encoder
+belum dibuat.
+
+## 10. Thruster diganti ESC PWM (2026-12-09)
+
+Bagian ini **menggantikan alokasi relay/thruster** pada §2, §5, dan
+§9. Thruster kini memakai ESC, jadi empat output thruster bukan lagi
+relay digital, melainkan sinyal servo PWM. Ini perubahan message
+yang breaking: GS dan robot wajib rebuild bersama.
+
+### 10.1 Pinout PCB final
+
+| Blok | GPIO (BCM) | Alokasi |
+|---|---|---|
+| I2C | 2, 3 | SDA, SCL |
+| Relay | 4–9 | 6 relay hidrolik |
+| ESC thruster | 10–13 | 4 sinyal PWM ESC |
+| UART | 14, 15 | TX, RX (dicadangkan) |
+| Ultrasonik | 16–19 | JSN-SR04T depan & belakang |
+| Cadangan Fase 2 | 20–23 | Encoder 20/21, limit switch 22/23 |
+| Spare | 24–27 | Belum dipakai |
+
+| Fungsi | GPIO | Pin fisik |
+|---|---:|---:|
+| Relay brush | 4 | 7 |
+| Relay drive forward | 9 | 21 |
+| Relay drive retreat | 8 | 24 |
+| Relay steering left | 7 | 26 |
+| Relay steering right | 5 | 29 |
+| Relay light | 6 | 31 |
+| ESC thruster 1 | 10 | 19 |
+| ESC thruster 2 | 11 | 23 |
+| ESC thruster 3 | 12 | 32 |
+| ESC thruster 4 | 13 | 33 |
+
+GPIO 12/13 adalah hardware PWM0/PWM1. GPIO 10/11 bukan hardware
+PWM, tetapi pigpio menghasilkan pulsa servo independen di semua
+GPIO memakai DMA. Raspberry Pi hanya punya dua channel hardware
+PWM, jadi pigpio dipakai untuk keempat ESC agar throttle-nya tetap
+independen.
+
+### 10.2 Message
+
+| File | Perubahan |
+|---|---|
+| `OperatorCommand.msg` | `bool thruster_1..4` → `float32 thruster_1..4`, throttle `0.0..1.0` |
+| `RelayOperator.msg` | Field relay thruster dihapus; khusus 6 relay hidrolik |
+| `ThrusterCommand.msg` | **Baru**: header, throttle 4 ESC, `estop` |
+| `brushkart_msgs/CMakeLists.txt` | Mendaftarkan `ThrusterCommand.msg` |
+
+### 10.3 `relay_operator_node.py`
+
+| Variabel | Nilai baru |
+|---|---|
+| `FIELD_RELAY` | Hanya `relay1_brush` … `relay6_light` |
+| `PIN_BAWAAN` | `(4, 9, 8, 7, 5, 6)` mengikuti urutan field relay |
+
+Watchdog, interlock, dan e-stop relay tidak berubah.
+
+### 10.4 `esc_operator_node.py` — NODE BARU
+
+| Fungsi | Tugasnya |
+|---|---|
+| `__init__` | Baca parameter, hubungkan pigpio, siapkan 4 output, kirim pulsa minimum |
+| `_pulse_dari_throttle(throttle)` | Clamp throttle lalu ubah ke lebar pulsa mikrodetik |
+| `esc_write(field, throttle)` | Tulis pulsa servo PWM ke GPIO ESC terkait |
+| `all_stop()` | Kembalikan semua ESC ke throttle nol |
+| `thruster_callback(msg)` | Terapkan throttle; e-stop mengabaikan semua nilai throttle |
+| `watchdog_check()` | Hentikan ESC bila heartbeat `/thruster_command` berhenti |
+| `destroy_node()` | Hentikan ESC, matikan sinyal PWM, tutup pigpio |
+
+| Parameter | Nilai bawaan | Fungsi |
+|---|---:|---|
+| `pin_thruster_1..4` | 10, 11, 12, 13 | GPIO sinyal ESC |
+| `pulse_min_us` | 1000 | Pulsa throttle berhenti / arming ESC satu arah |
+| `pulse_max_us` | 2000 | Pulsa throttle penuh |
+| `watchdog_timeout_s` | 0.5 | Batas diam heartbeat sebelum ESC dihentikan |
+
+Asumsi yang harus divalidasi terhadap ESC fisik: ESC satu arah
+dengan rentang pulsa standar 1000–2000 µs dan menerima sinyal
+logika 3,3 V. Bila ESC bidirectional atau rentangnya berbeda,
+ubah parameter pulsa dan semantik throttle sebelum uji di air.
+
+### 10.5 Pendaftaran node dan dokumentasi
+
+| File | Perubahan |
+|---|---|
+| `brushkart_operator/setup.py` | Console script `esc_operator_node` |
+| `brushkart_ur_bringup/launch/ur.launch.py` | Menyalakan `esc_operator_node` |
+| `README.md` | Instalasi pigpio/pigpiod, pinout relay + ESC, catatan sinyal/ground/pull-down |
+
+Prasyarat robot: paket `pigpio` dan `python3-pigpio` terinstal,
+lalu daemon diaktifkan dengan
+`sudo systemctl enable --now pigpiod`.
+
+## 11. Driver pressure diganti MS5837-30BA (2026-12-15)
+
+Koreksi hardware dari user: sensor pressure yang terpasang adalah
+**MS5837-30BA (0..30 bar absolut)**, bukan MS5803-01BA seperti yang
+tertulis pada catatan dan kode sebelumnya. Alamat I2C tetap `0x76`,
+tetapi skala kompensasi tekanannya berbeda. Driver lama membagi
+hasil kompensasi dengan `32768` lalu `100`; untuk MS5837-30BA
+pembaginya `8192` lalu `10`, sehingga nilai pressure/depth lama
+kira-kira 40 kali terlalu kecil.
+
+### 11.1 `ms5837_driver.py` — FILE BARU, menggantikan `ms5803_driver.py`
+
+| Fungsi / variabel | Tugasnya |
+|---|---|
+| `MS5837Driver.ADDRESS = 0x76` | Alamat I2C MS5837-30BA |
+| `CMD_RESET = 0x1E` | Reset sensor setelah power-on |
+| `CMD_CONVERT_D1_OSR_4096 = 0x48` | Mulai konversi tekanan D1 |
+| `CMD_CONVERT_D2_OSR_4096 = 0x58` | Mulai konversi suhu D2 |
+| `CONVERSION_WAIT_S = 0.02` | Tunggu konversi; datasheet maksimum 10,05 ms untuk OSR 4096 |
+| `_read_prom()` | Baca W0..W6, validasi CRC, kembalikan koefisien C1..C6 |
+| `_crc4(prom)` | Hitung CRC-4 PROM sesuai datasheet |
+| `_read_adc(command)` | Jalankan konversi lalu baca ADC 24 bit |
+| `read_d1()` / `read_d2()` | Baca tekanan/suhu mentah |
+| `calculate(d1, d2, coefficients)` | Kompensasi orde pertama + kedua khusus 30BA; hasil mbar dan derajat C |
+| `get_data()` | Validasi hasil ADC/range, hitung kedalaman, kembalikan dict untuk `sensor_node` |
+| `surface_pressure_mbar` | Referensi tekanan permukaan; diisi kalibrasi/parameter `sensor_node` |
+| `fluid_density_kg_m3 = 1029.0` | Densitas air laut bawaan untuk konversi tekanan ke kedalaman |
+| `close()` | Tutup bus I2C |
+
+File lama `ms5803_driver.py` dihapus agar tidak ada dua driver
+dengan identitas sensor yang bertentangan.
+
+### 11.2 File yang disesuaikan
+
+| File | Perubahan |
+|---|---|
+| `brushkart_sensor/sensor_node.py` | Import dan instansiasi `MS5837Driver`; log serta dokumentasi menjadi MS5837-30BA |
+| `brushkart_ur_bringup/launch/ur.launch.py` | Komentar node sensor menjadi BNO055 + MS5837-30BA |
+| `README.md` | Nama driver, tabel I2C, dan catatan sensor tekanan diperbarui |
+
+### 11.3 Verifikasi dan batasnya
+
+Perhitungan `calculate()` diuji memakai contoh datasheet
+(C1..C6 = 34982, 36352, 20328, 22354, 26646, 26146;
+D1 = 4958179; D2 = 6815414) dan harus menghasilkan sekitar
+3999,8 mbar pada 19,81 C. Uji fisik tetap wajib: scan I2C harus
+menunjukkan `76`, tekanan di permukaan harus sekitar tekanan
+atmosfer setempat, lalu kedalaman dicek pada jarak air yang
+diketahui sebelum dipakai untuk semi-auto.
+
 ## Terkait
 
 - [[project_review_201026]]

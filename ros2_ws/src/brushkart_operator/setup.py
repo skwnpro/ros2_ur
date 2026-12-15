@@ -24,7 +24,8 @@ setup(
     },
     entry_points={
         'console_scripts': [
-            'relay_operator_node = brushkart_operator.relay_operator_node:main'
+            'relay_operator_node = brushkart_operator.relay_operator_node:main',
+            'esc_operator_node = brushkart_operator.esc_operator_node:main'
         ],
     },
 )

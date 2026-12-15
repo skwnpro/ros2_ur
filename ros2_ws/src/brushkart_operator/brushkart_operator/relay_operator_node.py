@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """relay_operator_node — penggerak relay/solenoid di underwater robot.
 
-Satu-satunya node yang menyentuh GPIO. Membaca /relay_operator
-(brushkart_msgs/RelayOperator) dari command_gateway_node dan
-menerjemahkannya menjadi keluaran relay:
+Membaca /relay_operator (brushkart_msgs/RelayOperator) dari
+command_gateway_node dan menerjemahkannya menjadi keluaran
+6 relay hidrolik (brush, drive, steering, lampu).
 
-  * 6 relay hidrolik (brush, drive, steering, lampu)
-  * 4 relay thruster DC brushed (satu arah, digital)
+Thruster tidak lagi lewat relay: 4 ESC dikendalikan sinyal PWM
+oleh esc_operator_node.
 
 Pengaman yang hidup di node ini (lapis terakhir sebelum hardware):
   1. WATCHDOG — /relay_operator diterbitkan command_gateway_node
@@ -20,19 +20,21 @@ Pengaman yang hidup di node ini (lapis terakhir sebelum hardware):
      seketika, mengalahkan semua field lain.
   4. Semua relay mati saat node start dan saat node dimatikan.
 
-PETA RELAY -> GPIO (BCM) — satu-satunya tempat peta ini ditulis:
-  relay1_brush     -> GPIO 5
-  relay2_forward   -> GPIO 6
-  relay3_retreat   -> GPIO 13
-  relay4_left      -> GPIO 19
-  relay5_right     -> GPIO 26
-  relay6_light     -> GPIO 16
-  relay7_thruster1 -> GPIO 12
-  relay8_thruster2 -> GPIO 23
-  relay9_thruster3 -> GPIO 24
-  relay10_thruster4-> GPIO 25
+PETA RELAY -> GPIO (BCM) — satu-satunya tempat peta ini ditulis.
+Relay memakai satu blok berurutan GPIO 4-9 agar layout PCB rapi;
+urutan fungsi di bawah mengikuti posisi pin fisik header Raspi:
+  relay1_brush   -> GPIO 4 (pin fisik 7)
+  relay2_forward -> GPIO 9 (pin fisik 21)
+  relay3_retreat -> GPIO 8 (pin fisik 24)
+  relay4_left    -> GPIO 7 (pin fisik 26)
+  relay5_right   -> GPIO 5 (pin fisik 29)
+  relay6_light   -> GPIO 6 (pin fisik 31)
 Semua nomor pin bisa diubah lewat parameter `pin_*` (mis. untuk robot
 simulasi) tanpa mengubah kode.
+
+CATATAN PCB: beri pull-down 10 kOhm pada tiap input relay (terutama
+GPIO 4-8 yang ber-pull-up saat boot) agar relay active-high tidak
+menyala sesaat sebelum node ini berjalan.
 """
 
 import time
@@ -53,14 +55,12 @@ FIELD_RELAY = (
     'relay4_left',
     'relay5_right',
     'relay6_light',
-    'relay7_thruster1',
-    'relay8_thruster2',
-    'relay9_thruster3',
-    'relay10_thruster4',
 )
 
 # Pin BCM bawaan untuk tiap field di atas (urutan yang sama).
-PIN_BAWAAN = (5, 6, 13, 19, 26, 16, 12, 23, 24, 25)
+# Blok relay berurutan GPIO 4-9; fungsi diurutkan mengikuti
+# posisi pin fisik header agar routing PCB tidak melompat-lompat.
+PIN_BAWAAN = (4, 9, 8, 7, 5, 6)
 
 # Pasangan field yang tidak boleh menyala bersamaan (nama pendek
 # hanya untuk pesan log).
